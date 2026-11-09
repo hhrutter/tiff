@@ -129,6 +129,9 @@ func (d *decoder) initColorModel() error {
 	case pRGB:
 		return d.initRGB()
 	case pPaletted:
+		if len(d.palette) == 0 {
+			return FormatError("missing ColorMap")
+		}
 		d.mode = mPaletted
 		d.config.ColorModel = color.Palette(d.palette)
 	case pWhiteIsZero, pBlackIsZero:

@@ -1,3 +1,4 @@
+// Copyright 2026 The tiff Authors.
 // Use of this source code is governed by a BSD-style
 // license that can be found in the LICENSE file.
 
@@ -74,7 +75,7 @@ func fuzzTIFFSeeds(f *testing.F) ([][]byte, int64) {
 	seeds := [][]byte{nil, {0}, []byte(leHeader), []byte(leHeader + "\xff\xff\xff\x7f")}
 	for _, name := range []string{
 		"bw-uncompressed.tiff", "bw-packbits.tiff", "bw-deflate.tiff",
-		"bw-gopher_ccittGroup3.tiff", "bw-gopher_ccittGroup4.tiff",
+		"bw-gopher_ccittGroup3.tiff", "bw-gopher_ccittGroup4.tiff", "video-001-paletted.tiff",
 		"blue-purple-pink.lzwcompressed.tiff", "video-001-16bit.tiff",
 		"video-001-tile-64x64.tiff",
 	} {
@@ -105,6 +106,7 @@ func fuzzTIFFSeeds(f *testing.F) ([][]byte, int64) {
 	seeds = append(seeds, ycbcrTables)
 	cmyk := fuzzFixture(f, "legacy-cmyk.jpg")
 	seeds = append(seeds, legacyJPEGFixture(f, legacyJPEGSpec{width: 150, height: 103, blockWidth: 150, blockHeight: 103, compression: cJPEGOld, blocks: [][]byte{cmyk}, alpha: true}))
+	seeds = append(seeds, palettedTestTIFF(f, []byte{0, 1}, twoColorMap))
 	multi, second := fuzzMultiPage(f)
 
 	seeds = append(seeds, multi)
@@ -124,6 +126,16 @@ func fuzzReaders(b []byte) [2]io.Reader {
 func fuzzConfigOK(c image.Config) bool {
 	return c.Width > 0 && c.Height > 0 && c.Width <= fuzzMaxDimension &&
 		c.Height <= fuzzMaxDimension && c.Width <= fuzzMaxPixels/c.Height
+}
+
+// fuzzTouchPixels reads every pixel so that decoded images which panic on access are found.
+func fuzzTouchPixels(img image.Image) {
+	b := img.Bounds()
+	for y := b.Min.Y; y < b.Max.Y; y++ {
+		for x := b.Min.X; x < b.Max.X; x++ {
+			_, _, _, _ = img.At(x, y).RGBA()
+		}
+	}
 }
 
 func fuzzOffsetInput(b []byte) ([]byte, int64) {
@@ -173,7 +185,9 @@ func FuzzDecode(f *testing.F) {
 		for _, r := range fuzzReaders(b) {
 			c, err := DecodeConfig(r)
 			if err == nil && fuzzConfigOK(c) {
-				_, _ = Decode(fuzzFreshReader(r, b))
+				if img, err := Decode(fuzzFreshReader(r, b)); err == nil {
+					fuzzTouchPixels(img)
+				}
 			}
 		}
 	})
@@ -229,7 +243,9 @@ func FuzzDecodeAt(f *testing.F) {
 		for _, r := range fuzzReaders(payload) {
 			c, err := DecodeConfigAt(r, off)
 			if err == nil && fuzzConfigOK(c) {
-				_, _ = DecodeAt(fuzzFreshReader(r, payload), off)
+				if img, err := DecodeAt(fuzzFreshReader(r, payload), off); err == nil {
+					fuzzTouchPixels(img)
+				}
 			}
 		}
 	})

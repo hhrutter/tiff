@@ -574,6 +574,9 @@ func (d *decoder) decodePalettedPixels(dst image.Image, region decodeRegion) err
 			if !ok {
 				return errNoPixels
 			}
+			if int(v) >= len(img.Palette) {
+				return FormatError("palette index out of range")
+			}
 			img.SetColorIndex(x, y, uint8(v))
 		}
 	}
